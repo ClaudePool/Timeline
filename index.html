@@ -576,7 +576,44 @@
       padding: 8px 16px;
       text-align: center;
     }
-        font-size: 11.5px;
+
+    .node-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .node-badge {
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 4px;
+      display: inline-block;
+    }
+
+    .node-icon-box {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .node-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.25;
+      word-break: break-word;
+    }
+
+    .node-desc {
+      font-size: 11.5px;
       color: #475569;
       line-height: 1.4;
       word-break: break-word;
@@ -1196,6 +1233,11 @@
           <span class="tool-label">Etapa Inferior</span>
         </button>
 
+        <button class="tool-btn" onclick="addTimelineBandSegment()" title="Añadir tramo o título dentro de la propia franja de tiempo">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="8" width="20" height="8" rx="2"/><line x1="9" y1="8" x2="9" y2="16"/><line x1="15" y1="8" x2="15" y2="16"/></svg>
+          <span class="tool-label">Tramo en Eje</span>
+        </button>
+
         <button class="tool-btn" onclick="addSecondaryBranch()" title="Añadir acción o rama secundaria vinculada al nodo seleccionado">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
           <span class="tool-label">Rama Secundaria</span>
@@ -1405,14 +1447,21 @@
         },
         timeline: {
           enabled: true,
+          mode: "band", // 'line' | 'band' (franja ancha con títulos internos)
           orientation: "horizontal",
           positionPct: 52,
-          startPct: 8,
-          endPct: 92,
+          startPct: 6,
+          endPct: 94,
           color: "#1e293b",
-          thickness: 3,
+          thickness: 36,
           arrowEnd: true,
-          style: "solid" // 'solid' | 'dashed'
+          style: "solid", // 'solid' | 'dashed'
+          segments: [
+            { id: "seg_1", label: "Q1 · PLANIFICACIÓN", color: "#2563eb", weight: 1 },
+            { id: "seg_2", label: "Q2 · DESARROLLO", color: "#059669", weight: 1 },
+            { id: "seg_3", label: "Q3 · PILOTO", color: "#4f46e5", weight: 1 },
+            { id: "seg_4", label: "Q4 · LANZAMIENTO", color: "#0891b2", weight: 1 }
+          ]
         },
         docMeta: {
           visible: true,
@@ -1765,67 +1814,97 @@
        ========================================================================== */
     function renderAll() {
       renderWatermark();
-      renderSVG();
       renderElements();
+      renderSVG();
       renderInspector();
     }
 
     function renderWatermark() {
-      const layer = document.getElementById("watermark-layer");
+      const wmLayer = document.getElementById("watermark-layer");
+      if (!wmLayer) return;
+      wmLayer.innerHTML = "";
       const wm = appState.watermark;
-      if (!wm.enabled) {
-        layer.innerHTML = "";
-        return;
-      }
+      if (!wm || !wm.enabled) return;
 
-      const contentHTML = wm.mode === "image" && wm.imageData
-        ? `<img src="${wm.imageData}" style="width:${wm.size * 4}px;height:auto;object-fit:contain;" />`
-        : `<span style="font-size:${wm.size}px;font-weight:800;letter-spacing:0.12em;color:#0f172a;text-transform:uppercase;white-space:nowrap;">${escapeHTML(wm.text)}</span>`;
+      const createItem = () => {
+        const el = document.createElement("div");
+        el.style.opacity = wm.opacity ?? 0.08;
+        el.style.transform = `rotate(${wm.angle ?? -30}deg)`;
+        el.style.pointerEvents = "none";
+        el.style.userSelect = "none";
+        if (wm.mode === "image" && wm.imageData) {
+          const img = document.createElement("img");
+          img.src = wm.imageData;
+          img.style.width = ((wm.size || 46) * 4) + "px";
+          img.style.height = "auto";
+          el.appendChild(img);
+        } else {
+          el.textContent = (wm.text || "BORRADOR").toUpperCase();
+          el.style.fontSize = (wm.size || 46) + "px";
+          el.style.fontWeight = "800";
+          el.style.letterSpacing = "0.08em";
+          el.style.color = "#0f172a";
+          el.style.whiteSpace = "nowrap";
+        }
+        return el;
+      };
 
       if (wm.tiled) {
-        let items = "";
+        const container = document.createElement("div");
+        container.className = "watermark-tiled";
         for (let i = 0; i < 12; i++) {
-          items += `<div style="transform:rotate(${wm.angle}deg);opacity:${wm.opacity};">${contentHTML}</div>`;
+          container.appendChild(createItem());
         }
-        layer.innerHTML = `<div class="watermark-tiled">${items}</div>`;
+        wmLayer.appendChild(container);
       } else {
-        layer.innerHTML = `<div style="transform:rotate(${wm.angle}deg);opacity:${wm.opacity};">${contentHTML}</div>`;
+        wmLayer.appendChild(createItem());
       }
     }
 
     function getTimelineGeometry() {
       const { width, height } = getPaperPixelSize();
       const tl = appState.timeline;
-      if (tl.orientation === "horizontal") {
-        const y = (tl.positionPct / 100) * height;
-        const x1 = (tl.startPct / 100) * width;
-        const x2 = (tl.endPct / 100) * width;
-        return { x1, y1: y, x2, y2: y, isHoriz: true };
+      const isHoriz = (tl.orientation || "horizontal") === "horizontal";
+      const posPct = (tl.positionPct ?? 52) / 100;
+      const startPct = (tl.startPct ?? 6) / 100;
+      const endPct = (tl.endPct ?? 94) / 100;
+
+      if (isHoriz) {
+        const y = Math.round(height * posPct);
+        return {
+          isHoriz: true,
+          x1: Math.round(width * startPct),
+          y1: y,
+          x2: Math.round(width * endPct),
+          y2: y
+        };
       } else {
-        const x = (tl.positionPct / 100) * width;
-        const y1 = (tl.startPct / 100) * height;
-        const y2 = (tl.endPct / 100) * height;
-        return { x1: x, y1, x2: x, y2, isHoriz: false };
+        const x = Math.round(width * posPct);
+        return {
+          isHoriz: false,
+          x1: x,
+          y1: Math.round(height * startPct),
+          x2: x,
+          y2: Math.round(height * endPct)
+        };
       }
     }
 
     function renderSVG() {
       const svg = document.getElementById("svg-layer");
-      const { width, height } = getPaperPixelSize();
-      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      if (!svg) return;
 
       let defs = `
         <defs>
           <marker id="tl-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
-            <path d="M1,1 L9,5 L1,9 L3,5 Z" fill="${appState.timeline.color}" />
+            <path d="M 0 1 L 10 5 L 0 9 L 2.5 5 Z" fill="${appState.timeline.color || "#1e293b"}" />
           </marker>
       `;
 
-      // Crear marcadores de flecha para cada conector
       appState.connectors.forEach(conn => {
         defs += `
           <marker id="arrow-${conn.id}" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
-            <path d="M1,1 L8,4.5 L1,8 L2.5,4.5 Z" fill="${conn.color}" />
+            <path d="M 0 1 L 9 4.5 L 0 8 L 2 4.5 Z" fill="${conn.color || "#475569"}" />
           </marker>
         `;
       });
@@ -1833,20 +1912,88 @@
 
       let body = "";
 
-      // 1. Eje principal de Línea de Tiempo
+      // 1. Eje principal de Línea de Tiempo (Modo Línea o Franja Ancha con Etapas internas)
       if (appState.timeline.enabled) {
         const tl = appState.timeline;
         const geo = getTimelineGeometry();
-        const dash = tl.style === "dashed" ? "8,6" : "none";
-        const marker = tl.arrowEnd ? `marker-end="url(#tl-arrow)"` : "";
+        const isBand = tl.mode === "band";
+        const bandThickness = isBand ? Math.max(24, tl.thickness || 36) : (tl.thickness || 3);
+        const halfBand = isBand ? bandThickness / 2 : 0;
 
-        body += `
-          <line x1="${geo.x1}" y1="${geo.y1}" x2="${geo.x2}" y2="${geo.y2}"
-                stroke="${tl.color}" stroke-width="${tl.thickness}"
-                stroke-dasharray="${dash}" stroke-linecap="round" ${marker} />
-        `;
+        if (isBand) {
+          const segs = (tl.segments && tl.segments.length > 0)
+            ? tl.segments
+            : [{ id: "default_seg", label: "LÍNEA TEMPORAL", color: tl.color, weight: 1 }];
+          const totalWeight = segs.reduce((acc, s) => acc + (Number(s.weight) || 1), 0);
+          const totalLen = geo.isHoriz ? (geo.x2 - geo.x1) : (geo.y2 - geo.y1);
+          const arrowSpace = tl.arrowEnd ? 18 : 0;
+          const usableLen = Math.max(40, totalLen - arrowSpace);
 
-        // Tallos de conexión automática desde cada etapa al eje de tiempo
+          let cursor = geo.isHoriz ? geo.x1 : geo.y1;
+
+          segs.forEach((seg, idx) => {
+            const segLen = ((Number(seg.weight) || 1) / totalWeight) * usableLen;
+            const segColor = seg.color || tl.color;
+
+            if (geo.isHoriz) {
+              const rx = cursor;
+              const ry = geo.y1 - halfBand;
+              body += `
+                <g class="interactive-connector" onclick="switchInspectorTab('timeline')">
+                  <rect x="${rx}" y="${ry}" width="${Math.max(1, segLen - 2)}" height="${bandThickness}"
+                        rx="${idx === 0 ? 6 : 2}" fill="${segColor}" />
+                  <text x="${rx + segLen / 2}" y="${geo.y1}" text-anchor="middle" dominant-baseline="central"
+                        font-size="11.5" font-weight="700" letter-spacing="0.05em" fill="#ffffff"
+                        font-family="sans-serif">${escapeHTML(seg.label || "")}</text>
+                </g>
+              `;
+            } else {
+              const rx = geo.x1 - halfBand;
+              const ry = cursor;
+              body += `
+                <g class="interactive-connector" onclick="switchInspectorTab('timeline')">
+                  <rect x="${rx}" y="${ry}" width="${bandThickness}" height="${Math.max(1, segLen - 2)}"
+                        rx="${idx === 0 ? 6 : 2}" fill="${segColor}" />
+                  <text x="${geo.x1}" y="${ry + segLen / 2}" text-anchor="middle" dominant-baseline="central"
+                        transform="rotate(-90 ${geo.x1} ${ry + segLen / 2})"
+                        font-size="11" font-weight="700" letter-spacing="0.05em" fill="#ffffff"
+                        font-family="sans-serif">${escapeHTML(seg.label || "")}</text>
+                </g>
+              `;
+            }
+            cursor += segLen;
+          });
+
+          // Punta de flecha ancha al final de la franja
+          if (tl.arrowEnd) {
+            const lastColor = segs[segs.length - 1].color || tl.color;
+            if (geo.isHoriz) {
+              const tipX = geo.x2;
+              const baseX = cursor - 1;
+              body += `
+                <polygon points="${baseX},${geo.y1 - halfBand - 5} ${tipX},${geo.y1} ${baseX},${geo.y1 + halfBand + 5}"
+                         fill="${lastColor}" />
+              `;
+            } else {
+              const tipY = geo.y2;
+              const baseY = cursor - 1;
+              body += `
+                <polygon points="${geo.x1 - halfBand - 5},${baseY} ${geo.x1},${tipY} ${geo.x1 + halfBand + 5},${baseY}"
+                         fill="${lastColor}" />
+              `;
+            }
+          }
+        } else {
+          const dash = tl.style === "dashed" ? "8,6" : "none";
+          const marker = tl.arrowEnd ? `marker-end="url(#tl-arrow)"` : "";
+          body += `
+            <line x1="${geo.x1}" y1="${geo.y1}" x2="${geo.x2}" y2="${geo.y2}"
+                  stroke="${tl.color}" stroke-width="${tl.thickness}"
+                  stroke-dasharray="${dash}" stroke-linecap="round" ${marker} />
+          `;
+        }
+
+        // Tallos de conexión automática desde cada etapa al borde de la línea o franja
         appState.nodes.forEach(node => {
           if (node.kind === "stage") {
             const box = getElementBounds(node.id);
@@ -1857,20 +2004,22 @@
             let ax, ay, bx, by;
             if (geo.isHoriz) {
               ax = Math.max(geo.x1, Math.min(geo.x2, cx));
-              ay = geo.y1;
+              const isAbove = cy < geo.y1;
+              ay = isAbove ? (geo.y1 - halfBand) : (geo.y1 + halfBand);
               bx = cx;
-              by = cy < ay ? box.y + box.h : box.y;
+              by = isAbove ? box.y + box.h : box.y;
             } else {
-              ax = geo.x1;
+              const isLeft = cx < geo.x1;
+              ax = isLeft ? (geo.x1 - halfBand) : (geo.x1 + halfBand);
               ay = Math.max(geo.y1, Math.min(geo.y2, cy));
-              bx = cx < ax ? box.x + box.w : box.x;
+              bx = isLeft ? box.x + box.w : box.x;
               by = cy;
             }
 
             body += `
               <line x1="${bx}" y1="${by}" x2="${ax}" y2="${ay}"
                     stroke="${node.color}" stroke-width="2" stroke-dasharray="3,3" />
-              <circle cx="${ax}" cy="${ay}" r="5.5" fill="#ffffff" stroke="${node.color}" stroke-width="3" />
+              <circle cx="${ax}" cy="${ay}" r="5" fill="#ffffff" stroke="${node.color}" stroke-width="2.8" />
             `;
           }
         });
@@ -2083,9 +2232,12 @@
        7. ARRASTRE (DRAG & DROP), REDIMENSIONAMIENTO Y CONEXIÓN
        ========================================================================== */
     function attachDragBehavior(el, id, type) {
-      el.addEventListener("mousedown", (e) => {
-        if (e.target.classList.contains("resize-handle")) return;
+      el.style.touchAction = "none";
+      el.addEventListener("pointerdown", (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        if (e.target.classList.contains("resize-handle") || e.target.closest(".node-quick-actions")) return;
         e.stopPropagation();
+        e.preventDefault();
 
         // Si estamos en modo "Conectar", enlazar origen con destino
         if (activeTool === "connect" && (type === "node" || type === "image")) {
@@ -2095,45 +2247,62 @@
 
         selectItem(id, type);
 
+        // Volver a obtener la referencia actualizada del elemento tras selectItem()
+        const activeEl = document.getElementById(
+          type === "docHeader" ? "el_docHeader" :
+          type === "legend" ? "el_legend" :
+          "el_" + id
+        ) || el;
+
         const startX = e.clientX;
         const startY = e.clientY;
         const targetObj = getTargetObject(id, type);
         if (!targetObj) return;
         const origX = targetObj.x;
         const origY = targetObj.y;
+        const paperSize = getPaperPixelSize();
+        const elW = activeEl.offsetWidth || 120;
+        const elH = activeEl.offsetHeight || 60;
         let moved = false;
 
-        const onMouseMove = (moveEvt) => {
+        activeEl.style.zIndex = "50";
+
+        const onPointerMove = (moveEvt) => {
+          moveEvt.preventDefault();
           const dx = (moveEvt.clientX - startX) / zoomLevel;
           const dy = (moveEvt.clientY - startY) / zoomLevel;
-          if (Math.abs(dx) > 2 || Math.abs(dy) > 2) moved = true;
+          if (Math.abs(dx) > 1 || Math.abs(dy) > 1) moved = true;
 
           let nx = origX + dx;
           let ny = origY + dy;
 
-          if (uiPrefs.showGrid) {
-            nx = Math.round(nx / 10) * 10;
-            ny = Math.round(ny / 10) * 10;
+          // Ajuste magnético suave solo si la cuadrícula está activa y no se pulsa Alt/Shift
+          if (uiPrefs.showGrid && !moveEvt.altKey && !moveEvt.shiftKey) {
+            nx = Math.round(nx / 5) * 5;
+            ny = Math.round(ny / 5) * 5;
           }
 
-          targetObj.x = Math.max(0, nx);
-          targetObj.y = Math.max(0, ny);
-          el.style.left = targetObj.x + "px";
-          el.style.top = targetObj.y + "px";
+          // Permitir mover libremente por toda la extensión de la hoja
+          targetObj.x = Math.max(0, Math.min(paperSize.width - Math.min(elW, 40), Math.round(nx)));
+          targetObj.y = Math.max(0, Math.min(paperSize.height - Math.min(elH, 30), Math.round(ny)));
+
+          activeEl.style.left = targetObj.x + "px";
+          activeEl.style.top = targetObj.y + "px";
           renderSVG();
         };
 
-        const onMouseUp = () => {
-          window.removeEventListener("mousemove", onMouseMove);
-          window.removeEventListener("mouseup", onMouseUp);
+        const onPointerUp = () => {
+          window.removeEventListener("pointermove", onPointerMove);
+          window.removeEventListener("pointerup", onPointerUp);
+          activeEl.style.zIndex = "";
           if (moved) {
             pushHistory();
             renderInspector();
           }
         };
 
-        window.addEventListener("mousemove", onMouseMove);
-        window.addEventListener("mouseup", onMouseUp);
+        window.addEventListener("pointermove", onPointerMove, { passive: false });
+        window.addEventListener("pointerup", onPointerUp);
       });
     }
 
@@ -2180,7 +2349,7 @@
 
     // Deseleccionar al hacer clic en el fondo de la hoja
     document.addEventListener("DOMContentLoaded", () => {
-      document.getElementById("paper-sheet").addEventListener("mousedown", (e) => {
+      document.getElementById("paper-sheet").addEventListener("pointerdown", (e) => {
         if (e.target.id === "paper-sheet" || e.target.id === "elements-layer") {
           selectedId = null;
           selectedType = null;
@@ -2283,6 +2452,29 @@
       appState.nodes.push(newNode);
       pushHistory();
       selectItem(newNode.id, "node");
+    }
+
+    function addTimelineBandSegment() {
+      appState.timeline.enabled = true;
+      appState.timeline.mode = "band";
+      if ((appState.timeline.thickness || 0) < 24) {
+        appState.timeline.thickness = 36;
+      }
+      if (!appState.timeline.segments) {
+        appState.timeline.segments = [];
+      }
+      const palette = ["#2563eb", "#059669", "#4f46e5", "#0891b2", "#d97706", "#334155"];
+      const idx = appState.timeline.segments.length;
+      appState.timeline.segments.push({
+        id: "seg_" + Date.now(),
+        label: `ETAPA 0${idx + 1}`,
+        color: palette[idx % palette.length],
+        weight: 1
+      });
+      pushHistory();
+      switchInspectorTab("timeline");
+      renderAll();
+      showToast("Tramo añadido dentro de la franja de tiempo");
     }
 
     function addSecondaryBranch(parentId = null) {
@@ -2803,6 +2995,13 @@
             <input type="checkbox" ${tl.enabled ? "checked" : ""} onchange="updateTimelineProp('enabled', this.checked)" />
           </div>
           <div class="field-row">
+            <label class="field-label">Formato del eje</label>
+            <select class="field-select" onchange="updateTimelineMode(this.value)">
+              <option value="band" ${(tl.mode || "band") === "band" ? "selected" : ""}>Franja ancha con etapas internas</option>
+              <option value="line" ${tl.mode === "line" ? "selected" : ""}>Línea clásica simple</option>
+            </select>
+          </div>
+          <div class="field-row">
             <label class="field-label">Dirección del eje</label>
             <select class="field-select" onchange="updateTimelineProp('orientation', this.value)">
               <option value="horizontal" ${tl.orientation === "horizontal" ? "selected" : ""}>Horizontal (Izquierda → Derecha)</option>
@@ -2814,17 +3013,37 @@
             <input type="range" min="15" max="85" value="${tl.positionPct}" oninput="updateTimelineProp('positionPct', Number(this.value))" />
           </div>
           <div class="field-row">
-            <label class="field-label">Grosor del eje: ${tl.thickness}px</label>
-            <input type="range" min="1" max="8" value="${tl.thickness}" oninput="updateTimelineProp('thickness', Number(this.value))" />
+            <label class="field-label">${(tl.mode || "band") === "band" ? "Alto / Ancho de franja" : "Grosor de línea"}: ${tl.thickness}px</label>
+            <input type="range" min="${(tl.mode || "band") === "band" ? 24 : 1}" max="${(tl.mode || "band") === "band" ? 80 : 12}" value="${tl.thickness}" oninput="updateTimelineProp('thickness', Number(this.value))" />
           </div>
           <div class="field-row-inline">
             <label class="field-label">Flecha al final del eje</label>
             <input type="checkbox" ${tl.arrowEnd ? "checked" : ""} onchange="updateTimelineProp('arrowEnd', this.checked)" />
           </div>
-          <div class="field-row">
-            <label class="field-label">Color del eje</label>
-            <input type="color" value="${tl.color}" onchange="updateTimelineProp('color', this.value)" />
-          </div>
+          ${tl.mode === "line" ? `
+            <div class="field-row">
+              <label class="field-label">Color de línea</label>
+              <input type="color" value="${tl.color}" onchange="updateTimelineProp('color', this.value)" />
+            </div>
+          ` : `
+            <div class="field-row" style="margin-top:4px;">
+              <label class="field-label">Etapas / Tramos dentro de la franja</label>
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                ${(tl.segments || []).map((seg, idx) => `
+                  <div style="display:flex;align-items:center;gap:4px;">
+                    <input type="color" value="${seg.color || tl.color}" style="width:26px;height:26px;border:none;background:none;cursor:pointer;"
+                           onchange="updateTimelineSegment(${idx}, 'color', this.value)" title="Color de tramo" />
+                    <input class="field-input" type="text" value="${escapeAttr(seg.label)}" placeholder="Título del tramo"
+                           oninput="updateTimelineSegment(${idx}, 'label', this.value)" />
+                    <input class="field-input" type="number" min="1" max="10" value="${seg.weight || 1}" style="width:46px;padding:6px 4px;text-align:center;"
+                           title="Proporción de ancho" oninput="updateTimelineSegment(${idx}, 'weight', Math.max(1, Number(this.value)))" />
+                    <button class="btn btn-icon btn-danger" onclick="removeTimelineSegment(${idx})" title="Eliminar tramo">✕</button>
+                  </div>
+                `).join("")}
+                <button class="btn" onclick="addTimelineBandSegment()">+ Añadir tramo en franja</button>
+              </div>
+            </div>
+          `}
         </div>
 
         <div class="form-section">
@@ -2928,9 +3147,40 @@
       appState.timeline[prop] = val;
       renderSVG();
       saveStateToStorage();
-      if (prop === "positionPct" || prop === "thickness") {
+      if (prop === "positionPct" || prop === "thickness" || prop === "mode") {
         renderInspector();
       }
+    }
+
+    function updateTimelineMode(mode) {
+      appState.timeline.mode = mode;
+      if (mode === "band" && (appState.timeline.thickness || 0) < 24) {
+        appState.timeline.thickness = 36;
+      } else if (mode === "line" && (appState.timeline.thickness || 0) > 12) {
+        appState.timeline.thickness = 3;
+      }
+      if (mode === "band" && (!appState.timeline.segments || appState.timeline.segments.length === 0)) {
+        appState.timeline.segments = [
+          { id: "seg_1", label: "FASE 01", color: "#2563eb", weight: 1 },
+          { id: "seg_2", label: "FASE 02", color: "#059669", weight: 1 }
+        ];
+      }
+      pushHistory();
+      renderAll();
+    }
+
+    function updateTimelineSegment(idx, prop, val) {
+      if (!appState.timeline.segments || !appState.timeline.segments[idx]) return;
+      appState.timeline.segments[idx][prop] = val;
+      renderSVG();
+      saveStateToStorage();
+    }
+
+    function removeTimelineSegment(idx) {
+      if (!appState.timeline.segments) return;
+      appState.timeline.segments.splice(idx, 1);
+      pushHistory();
+      renderAll();
     }
 
     function updatePaperBg(color) {
@@ -3272,19 +3522,79 @@
       if (appState.timeline.enabled) {
         const tl = appState.timeline;
         const geo = getTimelineGeometry();
-        ctx.save();
-        ctx.strokeStyle = tl.color;
-        ctx.lineWidth = tl.thickness;
-        ctx.lineCap = "round";
-        if (tl.style === "dashed") ctx.setLineDash([8, 6]);
-        ctx.beginPath();
-        ctx.moveTo(geo.x1, geo.y1);
-        ctx.lineTo(geo.x2, geo.y2);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        const isBand = tl.mode === "band";
+        const bandThickness = isBand ? Math.max(24, tl.thickness || 36) : (tl.thickness || 3);
+        const halfBand = isBand ? bandThickness / 2 : 0;
 
-        if (tl.arrowEnd) {
-          drawCanvasArrowHead(ctx, geo.x1, geo.y1, geo.x2, geo.y2, tl.color, 11);
+        ctx.save();
+        if (isBand) {
+          const segs = (tl.segments && tl.segments.length > 0)
+            ? tl.segments
+            : [{ id: "default_seg", label: "LÍNEA TEMPORAL", color: tl.color, weight: 1 }];
+          const totalWeight = segs.reduce((acc, s) => acc + (Number(s.weight) || 1), 0);
+          const totalLen = geo.isHoriz ? (geo.x2 - geo.x1) : (geo.y2 - geo.y1);
+          const arrowSpace = tl.arrowEnd ? 18 : 0;
+          const usableLen = Math.max(40, totalLen - arrowSpace);
+          let cursor = geo.isHoriz ? geo.x1 : geo.y1;
+
+          segs.forEach((seg, idx) => {
+            const segLen = ((Number(seg.weight) || 1) / totalWeight) * usableLen;
+            const segColor = seg.color || tl.color;
+            ctx.fillStyle = segColor;
+            if (geo.isHoriz) {
+              drawRoundedRect(ctx, cursor, geo.y1 - halfBand, Math.max(1, segLen - 2), bandThickness, idx === 0 ? 6 : 2);
+              ctx.fill();
+              ctx.fillStyle = "#ffffff";
+              ctx.font = "700 11.5px sans-serif";
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.fillText(seg.label || "", cursor + segLen / 2, geo.y1);
+            } else {
+              drawRoundedRect(ctx, geo.x1 - halfBand, cursor, bandThickness, Math.max(1, segLen - 2), idx === 0 ? 6 : 2);
+              ctx.fill();
+              ctx.save();
+              ctx.translate(geo.x1, cursor + segLen / 2);
+              ctx.rotate(-Math.PI / 2);
+              ctx.fillStyle = "#ffffff";
+              ctx.font = "700 11px sans-serif";
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.fillText(seg.label || "", 0, 0);
+              ctx.restore();
+            }
+            cursor += segLen;
+          });
+
+          if (tl.arrowEnd) {
+            const lastColor = segs[segs.length - 1].color || tl.color;
+            ctx.fillStyle = lastColor;
+            ctx.beginPath();
+            if (geo.isHoriz) {
+              ctx.moveTo(cursor - 1, geo.y1 - halfBand - 5);
+              ctx.lineTo(geo.x2, geo.y1);
+              ctx.lineTo(cursor - 1, geo.y1 + halfBand + 5);
+            } else {
+              ctx.moveTo(geo.x1 - halfBand - 5, cursor - 1);
+              ctx.lineTo(geo.x1, geo.y2);
+              ctx.lineTo(geo.x1 + halfBand + 5, cursor - 1);
+            }
+            ctx.closePath();
+            ctx.fill();
+          }
+        } else {
+          ctx.strokeStyle = tl.color;
+          ctx.lineWidth = tl.thickness;
+          ctx.lineCap = "round";
+          if (tl.style === "dashed") ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.moveTo(geo.x1, geo.y1);
+          ctx.lineTo(geo.x2, geo.y2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          if (tl.arrowEnd) {
+            drawCanvasArrowHead(ctx, geo.x1, geo.y1, geo.x2, geo.y2, tl.color, 11);
+          }
         }
 
         // Tallos de etapas
@@ -3297,13 +3607,15 @@
             let ax, ay, bx, by;
             if (geo.isHoriz) {
               ax = Math.max(geo.x1, Math.min(geo.x2, cx));
-              ay = geo.y1;
+              const isAbove = cy < geo.y1;
+              ay = isAbove ? (geo.y1 - halfBand) : (geo.y1 + halfBand);
               bx = cx;
-              by = cy < ay ? box.y + box.h : box.y;
+              by = isAbove ? box.y + box.h : box.y;
             } else {
-              ax = geo.x1;
+              const isLeft = cx < geo.x1;
+              ax = isLeft ? (geo.x1 - halfBand) : (geo.x1 + halfBand);
               ay = Math.max(geo.y1, Math.min(geo.y2, cy));
-              bx = cx < ax ? box.x + box.w : box.x;
+              bx = isLeft ? box.x + box.w : box.x;
               by = cy;
             }
             ctx.strokeStyle = node.color;
@@ -3317,9 +3629,9 @@
 
             ctx.fillStyle = "#ffffff";
             ctx.beginPath();
-            ctx.arc(ax, ay, 5.5, 0, Math.PI * 2);
+            ctx.arc(ax, ay, 5, 0, Math.PI * 2);
             ctx.fill();
-            ctx.lineWidth = 3;
+            ctx.lineWidth = 2.8;
             ctx.stroke();
           }
         });
